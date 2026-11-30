@@ -15,6 +15,10 @@ body[data-view="timer"][data-stage="1"] { --bg: #7a5d00; --muted: rgba(255,255,2
 body[data-view="timer"][data-stage="2"] { --bg: #b3261e; --muted: rgba(255,255,255,.8); --dim: rgba(255,255,255,.5); }
 body[data-view="timer"][data-stage="3"] { --bg: #5c0b0b; --muted: rgba(255,255,255,.75); --dim: rgba(255,255,255,.45); }
 
+/* Pomodoro phase colours: 作業 = normal, 短い休憩 = green, 長い休憩 = blue */
+body[data-view="pomodoro"][data-phase="short"] { --bg: #1d5236; --muted: rgba(255,255,255,.78); --dim: rgba(255,255,255,.5); }
+body[data-view="pomodoro"][data-phase="long"] { --bg: #1c3d6b; --muted: rgba(255,255,255,.78); --dim: rgba(255,255,255,.5); }
+
 * { box-sizing: border-box; margin: 0; padding: 0; }
 html, body { height: 100%; overscroll-behavior: none; /* no pull-to-refresh mid-talk */ }
 
@@ -181,6 +185,36 @@ body.idle #bar { opacity: 0; }
 .panel small { color: var(--muted); }
 .volume-row { display: flex; align-items: center; gap: 10px; }
 .error { color: var(--danger); font-size: 13px; }
+
+/* ---- Pomodoro ---- */
+#pomo-main { font-size: min(22vw, 32vh); }
+#pomo-main.waiting { color: var(--muted); }
+#pomo-sub { font-size: min(4.5vw, 5.5vh); }
+.pomo-phase {
+  margin-bottom: min(2vw, 2.5vh);
+  font-size: min(5vw, 6vh);
+  color: var(--muted);
+  white-space: nowrap;
+}
+.pomo-now {
+  margin-top: min(2vw, 2.5vh);
+  font-size: min(6vw, 7vh);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.pomo-dots { display: flex; gap: 0.5em; margin-bottom: min(2vw, 2.5vh); font-size: min(3.5vw, 4vh); }
+.pomo-dots[hidden] { display: none; }
+.pomo-dots i {
+  width: 0.8em; height: 0.8em; border-radius: 50%;
+  border: 2px solid var(--muted);
+}
+.pomo-dots i.done { background: var(--bell-on); border-color: var(--bell-on); }
+.panel input[type="number"] {
+  background: rgba(0,0,0,.3); color: var(--fg);
+  border: 1px solid var(--line); border-radius: 6px;
+  padding: 4px 8px; font: inherit; width: 4em;
+}
+.panel input:disabled { opacity: 0.4; }
 
 .keys {
   margin-top: 14px;

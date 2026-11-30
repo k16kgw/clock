@@ -11,33 +11,51 @@ const LOCK_NAME = "clock-pomodoro-signal";
 const FALLBACK_SLACK_MS = 1000; // page-timer backup fires a little after the marker
 
 /**
- * @param {{ volume: number, onEnd: (endAt: number) => void, onAudioChange?: () => void }} opts
+ * @param {{ volume: number, onEnd: (endAt: number, phase: object) => void, onAudioChange?: () => void }} opts
  */
 export function createSignaler({ volume, onEnd, onAudioChange = () => {} }) {
   const bell = new BellPlayer(volume);
   let leader = !(navigator.locks && navigator.locks.request);
   let ends = [];
   let signaledUpTo = 0;
-  let timers = [];
+  const sounds = new Set(); // endAt of the bells currently scheduled
+  const timers = new Map(); // endAt -> fallback timer id
 
-  function cancelAll() {
-    bell.cancelScheduled();
-    for (const t of timers) clearTimeout(t);
-    timers = [];
+  /**
+   * Cancel what is no longer wanted. An end whose time has already come is
+   * kept: its bell is about to sound (or sounding) even though the page has
+   * moved on to the next phase.
+   */
+  function cancelExcept(wanted) {
+    const now = Date.now();
+    const keep = (endAt) => wanted.has(endAt) || (endAt <= now && endAt > now - LATE_MS);
+    bell.cancelScheduled((endAt) => !keep(endAt));
+    for (const endAt of [...sounds]) if (!keep(endAt)) sounds.delete(endAt);
+    for (const [endAt, id] of timers) {
+      if (!keep(endAt)) { clearTimeout(id); timers.delete(endAt); }
+    }
   }
 
   function schedule() {
-    cancelAll();
-    if (!leader) return;
     const now = Date.now();
-    for (const { phase, endAt } of ends) {
-      if (endAt <= signaledUpTo || endAt < now - LATE_MS) continue;
+    const wanted = new Map();
+    if (leader) {
+      for (const e of ends) {
+        if (e.endAt > signaledUpTo && e.endAt >= now - LATE_MS) wanted.set(e.endAt, e.phase);
+      }
+    }
+    cancelExcept(wanted);
+    for (const [endAt, phase] of wanted) {
       const strikes = phase.kind === "work" ? 2 : 1;
-      const delay = Math.max(0, (endAt - now) / 1000);
       // The audio clock only advances while the context runs; a suspended
-      // context is rescheduled from onStateChange once it resumes.
-      if (bell.state === "running") bell.schedule(strikes, delay, endAt, () => onEnd(endAt));
-      timers.push(setTimeout(() => onEnd(endAt), endAt - now + FALLBACK_SLACK_MS));
+      // context is scheduled from onStateChange once it resumes.
+      if (bell.state === "running" && !sounds.has(endAt)) {
+        bell.schedule(strikes, Math.max(0, (endAt - now) / 1000), endAt, () => onEnd(endAt, phase));
+        sounds.add(endAt);
+      }
+      if (!timers.has(endAt)) {
+        timers.set(endAt, setTimeout(() => onEnd(endAt, phase), endAt - now + FALLBACK_SLACK_MS));
+      }
     }
   }
 
@@ -62,9 +80,10 @@ export function createSignaler({ volume, onEnd, onAudioChange = () => {} }) {
       signaledUpTo = upTo;
       schedule();
     },
+    /** Drop every upcoming end (a bell whose time has come still sounds). */
     clear() {
       ends = [];
-      cancelAll();
+      cancelExcept(new Map());
     },
     setVolume(v) { bell.setVolume(v); },
     /** Create or resume audio; call from a user gesture. */

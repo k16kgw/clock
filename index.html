@@ -14,6 +14,7 @@
     <nav class="tabs" role="tablist" aria-label="表示切り替え">
       <button type="button" role="tab" data-view="clock" aria-selected="true">時計</button>
       <button type="button" role="tab" data-view="timer" aria-selected="false">タイマー</button>
+      <button type="button" role="tab" data-view="pomodoro" aria-selected="false">ポモドーロ</button>
     </nav>
     <button type="button" id="fs-btn" class="icon-btn" title="全画面 (F)" aria-label="全画面">⛶</button>
   </header>
@@ -66,6 +67,54 @@
     </form>
 
     <p class="keys">Space 開始/一時停止 · R リセット · B 鈴 · F 全画面</p>
+  </section>
+
+  <!-- Pomodoro -->
+  <section id="view-pomodoro" class="view" aria-label="ポモドーロ" hidden>
+    <div id="pomo-dots" class="pomo-dots" aria-hidden="true"></div>
+    <div id="pomo-phase" class="pomo-phase">作業 1/4</div>
+    <div id="pomo-main" class="big">25:00</div>
+    <div id="pomo-sub" class="sub">&nbsp;</div>
+    <div id="pomo-now" class="pomo-now"></div>
+    <button type="button" id="pomo-audio-warn" class="warn" hidden></button>
+
+    <div class="controls">
+      <button type="button" id="pomo-start" class="btn primary">開始</button>
+      <button type="button" id="pomo-skip" class="btn" title="次へ進む (N)">スキップ</button>
+      <button type="button" id="pomo-reset" class="btn">リセット</button>
+      <button type="button" id="pomo-settings-btn" class="btn" aria-expanded="false" aria-controls="pomo-settings">設定</button>
+    </div>
+
+    <form id="pomo-settings" class="panel" hidden>
+      <fieldset>
+        <legend>時間（分:秒）</legend>
+        <label class="time-row">作業 <input type="text" inputmode="numeric" data-pomo-time="work" placeholder="25:00" size="6"></label>
+        <label class="time-row">短い休憩 <input type="text" inputmode="numeric" data-pomo-time="short" placeholder="5:00" size="6"></label>
+        <label class="time-row">長い休憩 <input type="text" inputmode="numeric" data-pomo-time="long" placeholder="15:00" size="6"></label>
+      </fieldset>
+      <fieldset>
+        <legend>長い休憩</legend>
+        <label><input type="checkbox" id="pomo-long-on"> 長い休憩を入れる</label>
+        <label><input type="number" id="pomo-long-every" min="2" max="12" step="1"> 回の作業ごと</label>
+      </fieldset>
+      <fieldset>
+        <legend>自動で開始</legend>
+        <label><input type="checkbox" id="pomo-auto-break"> 休憩を自動で開始</label>
+        <label><input type="checkbox" id="pomo-auto-work"> 作業を自動で開始</label>
+      </fieldset>
+      <fieldset>
+        <legend>お知らせ</legend>
+        <label><input type="checkbox" id="pomo-notify"> デスクトップ通知</label>
+        <p id="pomo-notify-msg" class="error" hidden></p>
+        <div class="volume-row">
+          <input type="range" id="pomo-volume" min="0" max="1" step="0.05" aria-label="音量">
+          <button type="button" id="pomo-test" class="btn small">テスト</button>
+        </div>
+      </fieldset>
+      <p id="pomo-error" class="error" role="alert" hidden></p>
+    </form>
+
+    <p class="keys">Space 開始/一時停止 · N スキップ · R リセット · F 全画面</p>
   </section>
 
   <noscript><p class="sub">この時計の表示には JavaScript を有効にしてください。</p></noscript>
