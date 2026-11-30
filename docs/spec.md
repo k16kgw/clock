@@ -1,6 +1,6 @@
-# Spec: Clock page + conference timekeeper
+# Spec: Clock page + conference timekeeper + Pomodoro
 
-- **URL:** https://seminar.k16kgw.com/clock/ (clock), https://seminar.k16kgw.com/clock/#timer (timekeeper)
+- **URL:** https://seminar.k16kgw.com/clock/ (clock), https://seminar.k16kgw.com/clock/#timer (timekeeper), https://seminar.k16kgw.com/clock/#pomodoro (Pomodoro)
 - **Repo:** `k16kgw/clock` (public), local `localdoc/github/Hobby/clock/`
 
 ## 1. Clock (approved 2026-11-08)
@@ -64,15 +64,35 @@ Run a talk's timing from a laptop at the side of the room: bells (1鈴/2鈴/3鈴
 ## 3. Offline (approved 2026-11-09)
 
 - After the first visit, the page works with no network: it opens, reloads, and runs the clock, timer and bells offline.
+- Covers the Pomodoro tab as well (its modules are in the cached set).
 - A service worker (`sw.js`, scope `/clock/`) pre-caches all files as one versioned set and serves them cache-first, so files from two deployments are never mixed.
 - Updating: bump `VERSION` in `sw.js` on every change. The new version is picked up in the background and shown from the next load; the page never reloads by itself (a talk may be running).
+
+## 4. Pomodoro (approved 2026-11-30)
+
+Full design: [superpowers/specs/2026-11-30-pomodoro-design.md](superpowers/specs/2026-11-30-pomodoro-design.md).
+
+### Purpose
+
+The owner's desk work on a PC (target: Chrome on macOS): either in the background while working in other apps, or on screen (fullscreen) during analog work, with the current time visible.
+
+### Behaviour
+
+- Third tab ポモドーロ (`/clock/#pomodoro`). Phases 作業 → 短い休憩 → 作業 …; every *N*-th 作業 is followed by a 長い休憩 (can be switched off).
+- All lengths free (`25`, `25:00`, `0:45`, full-width accepted). Defaults *(builder's call)*: 作業 25:00, 短い休憩 5:00, 長い休憩 15:00, *N* = 4 (2–12), 休憩を自動で開始 on, 作業を自動で開始 off, 通知 off.
+- Display: phase label (`作業 2/4`), big remaining time, cycle dots, `次: …`, current Japan time `現在 HH:MM:SS`; background normal / green / blue for 作業 / 短い休憩 / 長い休憩. Without auto-start the timer waits at the next phase (`作業を開始`, `休憩終了から +M:SS`).
+- Signals: bell at each phase end (作業 end 2 strikes, 休憩 end 1 strike) pre-scheduled on the audio clock, so it is on time in a background Chrome tab; optional OS notification fired from the same audio-clock event (permission asked only when switched on); tab title `🍅 M:SS 作業` / `☕ M:SS 休憩` / `✅ 作業終了` (also while the clock view is shown; the timekeeper view keeps its own title).
+- Controls: Space start/pause, N skip (counts as done, no sound), R reset (with confirmation), F fullscreen; settings editable while not running and applied to the current phase at once.
+- Robustness: wall-clock anchored; reload resumes (title `🔇` until a click unlocks audio; notifications still work); signals missed by more than 15 s are dropped; state untouched for 12 h is discarded; several tabs share the state and exactly one (Web Locks) signals; screen kept awake while running.
+- Independent of the timekeeper (separate settings, state and audio); both can run at once.
 
 ## Tech
 
 - Static `index.html`, `css/style.css`, `js/*.js` (ES modules). No libraries, no build step.
+- Unit tests for the Pomodoro logic: `node --test` (Node's built-in runner, no dependencies).
 - GitHub Pages from `main` branch root, HTTPS enforced.
 - **No `CNAME` file** in this repo: the custom domain `seminar.k16kgw.com` is inherited from the user site `k16kgw.github.io`.
 
 ## Non-goals
 
-Installable app (PWA manifest), server-time correction (the device clock is trusted), multiple timezones, analog face, speaker lists / multi-talk sessions, syncing between devices, custom sound files.
+Installable app (PWA manifest), Pomodoro task lists / statistics, server-time correction (the device clock is trusted), multiple timezones, analog face, speaker lists / multi-talk sessions, syncing between devices, custom sound files.
