@@ -84,10 +84,31 @@ export class BellPlayer {
     return { start, nodes };
   }
 
-  /** Like ring(), but the bell can be cancelled with cancelScheduled(). */
-  schedule(count, delay, tag) {
+  /**
+   * Like ring(), but the bell can be cancelled with cancelScheduled().
+   * `onStart`, if given, is called when the first strike sounds. It is driven
+   * by a silent marker on the audio clock, so it fires on time even in a
+   * background tab where page timers are throttled.
+   */
+  schedule(count, delay, tag, onStart) {
     const group = this.ring(count, delay);
-    if (group) this.groups.push({ ...group, tag });
+    if (!group) return;
+    const entry = { ...group, tag, cancelled: false };
+    if (onStart) {
+      const marker = this.ctx.createOscillator();
+      const silent = this.ctx.createGain();
+      silent.gain.value = 0;
+      marker.connect(silent);
+      silent.connect(this.ctx.destination);
+      marker.onended = () => {
+        try { silent.disconnect(); } catch { /* ignore */ }
+        if (!entry.cancelled) onStart();
+      };
+      marker.start(group.start);
+      marker.stop(group.start + 0.01);
+      entry.nodes = [...group.nodes, { osc: marker, gain: silent }];
+    }
+    this.groups.push(entry);
   }
 
   /**
@@ -103,6 +124,7 @@ export class BellPlayer {
         started.push(group.tag);
         continue;
       }
+      group.cancelled = true;
       for (const { osc, gain } of group.nodes) {
         try { osc.stop(0); gain.disconnect(); } catch { /* already stopped */ }
       }
