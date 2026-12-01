@@ -84,30 +84,59 @@ export class BellPlayer {
     return { start, nodes };
   }
 
-  /** Like ring(), but the bell can be cancelled with cancelScheduled(). */
-  schedule(count, delay, tag) {
+  /**
+   * Like ring(), but the bell can be cancelled with cancelScheduled().
+   * `onStart`, if given, is called when the first strike sounds. It is driven
+   * by a silent marker on the audio clock, so it fires on time even in a
+   * background tab where page timers are throttled.
+   */
+  schedule(count, delay, tag, onStart) {
     const group = this.ring(count, delay);
-    if (group) this.groups.push({ ...group, tag });
+    if (!group) return;
+    const entry = { ...group, tag, cancelled: false };
+    if (onStart) {
+      const marker = this.ctx.createOscillator();
+      const silent = this.ctx.createGain();
+      silent.gain.value = 0;
+      marker.connect(silent);
+      silent.connect(this.ctx.destination);
+      marker.onended = () => {
+        try { silent.disconnect(); } catch { /* ignore */ }
+        if (!entry.cancelled) onStart();
+      };
+      marker.start(group.start);
+      marker.stop(group.start + 0.01);
+      entry.nodes = [...group.nodes, { osc: marker, gain: silent }];
+    }
+    this.groups.push(entry);
   }
 
   /**
    * Cancel bells that have not started yet. A bell whose first strike has
    * already sounded is left to finish all its strikes.
-   * @returns {Array} tags of the bells that had already started
+   * @param {(tag: any) => boolean} [shouldCancel] limit the cancellation to some
+   *   bells; the others stay scheduled (default: cancel all)
+   * @returns {Array} tags of the cancelled bells that had already started
    */
-  cancelScheduled() {
+  cancelScheduled(shouldCancel = () => true) {
     const now = this.ctx ? this.ctx.currentTime : 0;
     const started = [];
+    const kept = [];
     for (const group of this.groups) {
+      if (!shouldCancel(group.tag)) {
+        kept.push(group);
+        continue;
+      }
       if (group.start <= now) {
         started.push(group.tag);
         continue;
       }
+      group.cancelled = true;
       for (const { osc, gain } of group.nodes) {
         try { osc.stop(0); gain.disconnect(); } catch { /* already stopped */ }
       }
     }
-    this.groups = [];
+    this.groups = kept;
     return started;
   }
 }

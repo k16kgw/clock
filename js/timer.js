@@ -184,7 +184,7 @@ export function createTimer({ isActive }) {
     els.start.textContent = running ? "一時停止" : baseElapsed > 0 ? "再開" : "開始";
     els.start.disabled = !running && !canStart();
     els.settingsBtn.disabled = running;
-    document.body.classList.toggle("running", running);
+    if (isActive()) document.body.classList.toggle("running", running);
     if (isActive()) document.title = `${running ? "▶" : "⏸"} ${mainText} タイマー`;
   }
 

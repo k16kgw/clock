@@ -7,7 +7,7 @@
 // IMPORTANT: bump VERSION whenever any file below changes, otherwise browsers
 // that already have the site keep showing the old version.
 
-const VERSION = "2026-11-09.1";
+const VERSION = "2026-11-30.1";
 const CACHE = `clock-${VERSION}`;
 const ASSETS = [
   "./",
@@ -17,6 +17,11 @@ const ASSETS = [
   "js/timer.js",
   "js/bell.js",
   "js/settings.js",
+  "js/pomodoro.js",
+  "js/pomodoro-core.js",
+  "js/pomodoro-store.js",
+  "js/pomodoro-signal.js",
+  "js/wakelock.js",
 ];
 
 self.addEventListener("install", (event) => {

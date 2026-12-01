@@ -20,6 +20,12 @@ const dateFmt = new Intl.DateTimeFormat("ja-JP", {
 const partsOf = (fmt, date) =>
   Object.fromEntries(fmt.formatToParts(date).map((p) => [p.type, p.value]));
 
+/** Japan time of `date` as "HH:MM:SS". */
+export function formatJapanTime(date) {
+  const t = partsOf(timeFmt, date);
+  return `${t.hour}:${t.minute}:${t.second}`;
+}
+
 /**
  * Start the clock.
  * @param {{time: HTMLElement, date: HTMLElement, isActive: () => boolean}} opts
