@@ -57,6 +57,16 @@ export function loadPomoState(storage = globalThis.localStorage) {
   return isValidState(st) ? st : null;
 }
 
+/** Run state from a raw stored string (e.g. a storage event's oldValue / newValue), or null. */
+export function parsePomoState(raw) {
+  try {
+    const st = JSON.parse(raw || "null");
+    return isValidState(st) ? st : null;
+  } catch {
+    return null;
+  }
+}
+
 export function savePomoState(state, storage = globalThis.localStorage) {
   write(storage, POMO_RUN_KEY, state);
 }

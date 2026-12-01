@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { DEFAULT_POMO_SETTINGS, initialState, start } from "../js/pomodoro-core.js";
 import {
   POMO_SETTINGS_KEY, POMO_RUN_KEY, loadPomoSettings, savePomoSettings, loadPomoState, savePomoState,
+  parsePomoState,
 } from "../js/pomodoro-store.js";
 
 function memoryStorage() {
@@ -63,6 +64,14 @@ test("invalid run state is ignored", () => {
     st.setItem(POMO_RUN_KEY, JSON.stringify(bad));
     assert.equal(loadPomoState(st), null);
   }
+});
+
+test("parsePomoState reads a storage event's raw value (oldValue / newValue)", () => {
+  const state = start(initialState(1000), 2000);
+  assert.deepEqual(parsePomoState(JSON.stringify(state)), state);
+  assert.equal(parsePomoState(null), null);
+  assert.equal(parsePomoState("{oops"), null);
+  assert.equal(parsePomoState(JSON.stringify({ ...state, status: "nap" })), null);
 });
 
 test("unavailable storage: defaults and null, no exception", () => {

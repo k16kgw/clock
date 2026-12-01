@@ -3,8 +3,9 @@
 import * as core from "./pomodoro-core.js";
 import {
   POMO_SETTINGS_KEY, POMO_RUN_KEY, loadPomoSettings, savePomoSettings, loadPomoState, savePomoState,
+  parsePomoState,
 } from "./pomodoro-store.js";
-import { createSignaler } from "./pomodoro-signal.js";
+import { createSignaler, AUDIO_KEY } from "./pomodoro-signal.js";
 import { createWakeLock } from "./wakelock.js";
 import { formatJapanTime } from "./clock.js";
 import { parseTime, formatTime } from "./settings.js";
@@ -44,6 +45,9 @@ export function createPomodoro({ isActive, mayTitle }) {
   let settings = loadPomoSettings();
   let state = loadPomoState() || core.initialState(Date.now());
   let tickTimer = 0;
+  // Phase ends passed within LATE_MS. Their bell may be about to sound, or must
+  // sound late once audio works again; the signaler skips those already sounded.
+  let recent = [];
 
   const signaler = createSignaler({ volume: settings.volume, onEnd, onAudioChange: () => render() });
   const wakeLock = createWakeLock(() => state.status === "running");
@@ -52,11 +56,10 @@ export function createPomodoro({ isActive, mayTitle }) {
   const wantsTitle = () => state.status === "running" || state.status === "waiting";
 
   function reschedule() {
-    if (state.status === "running") {
-      signaler.setEnds(core.upcomingEnds(state, settings, Date.now()), state.signaledUpTo);
-    } else {
-      signaler.clear();
-    }
+    const now = Date.now();
+    recent = recent.filter((e) => e.endAt >= now - core.LATE_MS);
+    const upcoming = state.status === "running" ? core.upcomingEnds(state, settings, now) : [];
+    signaler.setEnds([...recent, ...upcoming]);
   }
 
   /** Apply a new state from an owner action. */
@@ -103,6 +106,7 @@ export function createPomodoro({ isActive, mayTitle }) {
 
   function skip() {
     if (state.status === "running") signaler.ensureAudio();
+    recent = []; // skipping means the owner has noticed: no late bell
     commit(core.skip(state, settings, Date.now()));
   }
 
@@ -110,6 +114,7 @@ export function createPomodoro({ isActive, mayTitle }) {
     const pristine = state.status === "idle" && state.base === 0 &&
       state.phase.kind === "work" && state.phase.n === 1;
     if (!pristine && !window.confirm("ポモドーロをリセットしますか？")) return;
+    recent = [];
     commit(core.reset(Date.now()));
   }
 
@@ -132,24 +137,26 @@ export function createPomodoro({ isActive, mayTitle }) {
   function audioWarning() {
     if (settings.volume === 0) return "🔇 音量が 0 です";
     if (state.status !== "running") return "";
-    if (!signaler.isLeader()) return "🔔 音と通知は別のタブから出ます";
     if (!(window.AudioContext || window.webkitAudioContext)) return "🔇 このブラウザでは音が鳴りません";
-    return signaler.audioState === "running" ? "" : "🔇 音が止まっています — タップして有効化";
+    if (signaler.signallingAudioState !== "running") return "🔇 音が止まっています — タップして有効化";
+    return signaler.isLeader() ? "" : "🔔 音と通知は別のタブから出ます";
   }
 
   function titleText(mainText) {
     const isWork = state.phase.kind === "work";
     if (state.status === "waiting") return isWork ? "✅ 休憩終了" : "✅ 作業終了";
     if (state.status !== "running") return `⏸ ${mainText} ポモドーロ`;
-    const muted = signaler.isLeader() && settings.volume > 0 && signaler.audioState !== "running";
+    const muted = settings.volume > 0 && signaler.signallingAudioState !== "running";
     return `${muted ? "🔇 " : ""}${isWork ? "🍅" : "☕"} ${mainText} ${isWork ? "作業" : "休憩"}`;
   }
 
   function render() {
     const now = Date.now();
+    signaler.resync();
     const r = core.advance(state, settings, now);
     if (r.state !== state) {
       state = r.state;
+      recent.push(...r.ended);
       persist();
       reschedule();
       if (state.status !== "running") wakeLock.release();
@@ -307,8 +314,9 @@ export function createPomodoro({ isActive, mayTitle }) {
   els.form.addEventListener("submit", (ev) => ev.preventDefault());
 
   // Any click or key on the page unlocks audio after a reload (autoplay policy).
+  // Done in every tab: a tab with working audio takes the signalling over.
   const unlock = () => {
-    if (wantsTitle() && signaler.isLeader() && signaler.audioState !== "running") signaler.ensureAudio();
+    if (wantsTitle() && signaler.audioState !== "running") signaler.ensureAudio();
   };
   document.addEventListener("pointerdown", unlock, true);
   document.addEventListener("keydown", unlock, true);
@@ -316,20 +324,32 @@ export function createPomodoro({ isActive, mayTitle }) {
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) return;
     if (state.status === "running") wakeLock.acquire(); // the lock is dropped while hidden
+    signaler.resync(); // the audio clock may have stalled while the computer slept
     kick();
   });
 
   // Keep several open tabs in step; the leader tab does the signalling.
   window.addEventListener("storage", (ev) => {
+    if (ev.key === AUDIO_KEY) {
+      kick(); // the signalling tab's audio changed: update the 🔇 warning
+      return;
+    }
     if (ev.key === POMO_SETTINGS_KEY) {
       settings = loadPomoSettings();
       signaler.setVolume(settings.volume);
       fillForm();
     } else if (ev.key === POMO_RUN_KEY) {
-      const loaded = loadPomoState();
-      if (!loaded) return;
+      // Use the event's own values: another tab may save twice in one go
+      // (resume, then the phase it ended at once), and both must be seen.
+      const incoming = parsePomoState(ev.newValue);
+      if (!incoming) return;
+      const before = parsePomoState(ev.oldValue);
+      const isReset = incoming.status === "idle" && incoming.base === 0 &&
+        incoming.phase.kind === "work" && incoming.phase.n === 1;
+      if (isReset) recent = [];
+      else if (before) recent.push(...core.advance(before, settings, Date.now()).ended);
       // Never move signaledUpTo backwards: another tab may have saved an older copy.
-      state = { ...loaded, signaledUpTo: Math.max(loaded.signaledUpTo, state.signaledUpTo) };
+      state = { ...incoming, signaledUpTo: Math.max(incoming.signaledUpTo, state.signaledUpTo) };
     } else {
       return;
     }
